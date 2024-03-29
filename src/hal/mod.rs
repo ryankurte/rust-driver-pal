@@ -2,9 +2,15 @@ use std::string::String;
 use std::time::{Duration, SystemTime};
 
 use clap::Parser;
+use linux_embedded_hal::spidev::SpidevTransfer;
 use serde::Deserialize;
 
 pub use simplelog::{LevelFilter, TermLogger, TerminalMode};
+
+use embedded_hal::{
+    digital::InputPin,
+    spi::{SpiBus, SpiDevice},
+};
 
 pub mod error;
 pub use error::HalError;
@@ -148,7 +154,7 @@ pub enum HalBase {
 #[non_exhaustive]
 pub enum HalSpi {
     #[cfg(all(feature = "hal-linux", target_os = "linux"))]
-    Linux(linux_embedded_hal::Spidev),
+    Linux(linux_embedded_hal::SpidevDevice),
     #[cfg(feature = "hal-cp2130")]
     Cp2130(driver_cp2130::Spi),
 }
@@ -218,7 +224,7 @@ pub enum HalInputPin {
 }
 
 impl embedded_hal::digital::InputPin for HalInputPin {
-    fn is_high(&self) -> Result<bool, Self::Error> {
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
         let r = match self {
             #[cfg(all(feature = "hal-linux", target_os = "linux"))]
             HalInputPin::Linux(i) => i.is_high()?,
@@ -233,7 +239,7 @@ impl embedded_hal::digital::InputPin for HalInputPin {
         Ok(r)
     }
 
-    fn is_low(&self) -> Result<bool, Self::Error> {
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
         Ok(!self.is_high()?)
     }
 }
@@ -308,10 +314,10 @@ pub struct HalPins {
 /// HalDelay object based on blocking SystemTime::elapsed calls
 pub struct HalDelay;
 
-impl embedded_hal::delay::DelayUs for HalDelay {
-    fn delay_us(&mut self, us: u32) {
+impl embedded_hal::delay::DelayNs for HalDelay {
+    fn delay_ns(&mut self, ns: u32) {
         let n = SystemTime::now();
-        let d = Duration::from_micros(us as u64);
+        let d = Duration::from_nanos(ns as u64);
         while n.elapsed().unwrap() < d {}
     }
 }

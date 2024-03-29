@@ -2,7 +2,7 @@
 //! This provides a `Wrapper` type that is generic over an `embedded_hal::spi`
 //! and `embedded_hal::digital::v2::OutputPin` to provide a transactional API for SPI transactions.
 
-use embedded_hal::delay::DelayUs;
+use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_hal::spi::{Operation, SpiDevice};
 
@@ -65,7 +65,7 @@ impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> embedded_hal::spi::ErrorTyp
 where
     Spi: embedded_hal::spi::ErrorType,
     CsPin: embedded_hal::digital::ErrorType,
-    Delay: DelayUs,
+    Delay: DelayNs,
 {
     type Error = Error<
         <Spi as embedded_hal::spi::ErrorType>::Error,
@@ -78,7 +78,7 @@ impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> embedded_hal::digital::Erro
 where
     Spi: embedded_hal::spi::ErrorType,
     CsPin: embedded_hal::digital::ErrorType,
-    Delay: DelayUs,
+    Delay: DelayNs,
 {
     type Error = Error<
         <Spi as embedded_hal::spi::ErrorType>::Error,
@@ -91,7 +91,7 @@ impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> SpiDevice<u8>
 where
     Spi: SpiDevice<u8>,
     CsPin: OutputPin,
-    Delay: DelayUs,
+    Delay: DelayNs,
 {
     fn transaction(&mut self, operations: &mut [Operation<'_, u8>]) -> Result<(), Self::Error> {
         self.cs.set_low().map_err(Error::Pin)?;
@@ -177,12 +177,12 @@ where
     }
 }
 
-impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> DelayUs
+impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> DelayNs
     for Wrapper<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay>
 where
-    Delay: DelayUs,
+    Delay: DelayNs,
 {
-    fn delay_us(&mut self, us: u32) {
+    fn delay_ns(&mut self, us: u32) {
         self.delay.delay_us(us)
     }
 }
