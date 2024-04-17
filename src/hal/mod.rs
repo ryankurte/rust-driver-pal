@@ -2,15 +2,9 @@ use std::string::String;
 use std::time::{Duration, SystemTime};
 
 use clap::Parser;
-use linux_embedded_hal::spidev::SpidevTransfer;
 use serde::Deserialize;
 
 pub use simplelog::{LevelFilter, TermLogger, TerminalMode};
-
-use embedded_hal::{
-    digital::InputPin,
-    spi::{SpiBus, SpiDevice},
-};
 
 pub mod error;
 pub use error::HalError;
