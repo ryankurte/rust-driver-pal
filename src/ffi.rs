@@ -2,7 +2,7 @@
 //! This module provides mechanisms to convert an abstract `Wrapper` object to and from c void pointers,
 //! as well as C ffi compatible spi_read and spi_write functions using these context pointers.
 
-use embedded_hal::delay::DelayUs;
+use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::OutputPin;
 use embedded_hal::spi::SpiDevice;
 
@@ -50,7 +50,7 @@ impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay>
 where
     Spi: SpiDevice<u8>,
     CsPin: OutputPin,
-    Delay: DelayUs,
+    Delay: DelayNs,
 {
     /// C FFI compatible spi_write function for dependency injection
     pub extern "C" fn ffi_spi_write(

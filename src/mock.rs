@@ -77,7 +77,7 @@ pub enum MockTransaction {
     SetHigh(Id),
     SetLow(Id),
 
-    DelayUs(u32),
+    DelayNs(u32),
 }
 
 impl MockTransaction {
@@ -117,7 +117,7 @@ impl MockTransaction {
     }
 
     pub fn delay_ms(v: u32) -> Self {
-        MockTransaction::DelayUs(v * 1000)
+        MockTransaction::DelayNs(v * 1000)
     }
 
     pub fn write<B>(spi: &Spi, outgoing: B) -> Self
@@ -310,12 +310,12 @@ impl Reset for Spi {
     }
 }
 
-impl embedded_hal::delay::DelayUs for Spi {
-    fn delay_us(&mut self, t: u32) {
+impl embedded_hal::delay::DelayNs for Spi {
+    fn delay_ns(&mut self, t: u32) {
         let mut i = self.inner.lock().unwrap();
 
         // Save actual call
-        i.actual.push(MockTransaction::DelayUs(t));
+        i.actual.push(MockTransaction::DelayNs(t));
 
         // Update expectation index
         i.index += 1;
@@ -405,7 +405,7 @@ impl embedded_hal::spi::ErrorType for Spi {
 }
 
 impl embedded_hal::digital::InputPin for Pin {
-    fn is_high(&self) -> Result<bool, Self::Error> {
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
         let mut i = self.inner.lock().unwrap();
         let index = i.index;
 
@@ -424,7 +424,7 @@ impl embedded_hal::digital::InputPin for Pin {
         Ok(v)
     }
 
-    fn is_low(&self) -> Result<bool, Self::Error> {
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
         let mut i = self.inner.lock().unwrap();
         let index = i.index;
 
@@ -474,12 +474,12 @@ impl embedded_hal::digital::ErrorType for Pin {
     type Error = PinError;
 }
 
-impl embedded_hal::delay::DelayUs for Delay {
-    fn delay_us(&mut self, t: u32) {
+impl embedded_hal::delay::DelayNs for Delay {
+    fn delay_ns(&mut self, t: u32) {
         let mut i = self.inner.lock().unwrap();
 
         // Save actual call
-        i.actual.push(MockTransaction::DelayUs(t));
+        i.actual.push(MockTransaction::DelayNs(t));
 
         // Update expectation index
         i.index += 1;
@@ -647,7 +647,7 @@ mod test {
     fn test_incorrect_pin() {
         let mut m = Mock::new();
         let p1 = m.pin();
-        let p2 = m.pin();
+        let mut p2 = m.pin();
 
         m.expect(vec![MockTransaction::is_high(&p1, true)]);
 

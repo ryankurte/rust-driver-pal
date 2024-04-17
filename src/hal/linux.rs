@@ -1,6 +1,8 @@
 extern crate linux_embedded_hal;
 pub use linux_embedded_hal::sysfs_gpio::{Direction, Error as PinError};
-pub use linux_embedded_hal::{spidev, spidev::SpiModeFlags, Delay, Spidev, SysfsPin as Pindev};
+pub use linux_embedded_hal::{
+    spidev, spidev::SpiModeFlags, Delay, SpidevDevice, SysfsPin as Pindev,
+};
 
 use super::*;
 
@@ -75,13 +77,13 @@ impl LinuxDriver {
 }
 
 /// Load an SPI device using the provided configuration
-fn load_spi(path: &str, baud: u32, mode: spidev::SpiModeFlags) -> Result<Spidev, HalError> {
+fn load_spi(path: &str, baud: u32, mode: spidev::SpiModeFlags) -> Result<SpidevDevice, HalError> {
     debug!(
         "Conecting to spi: {} at {} baud with mode: {:?}",
         path, baud, mode
     );
 
-    let mut spi = Spidev::open(path)?;
+    let mut spi = SpidevDevice::open(path)?;
 
     let mut config = spidev::SpidevOptions::new();
     config.mode(SpiModeFlags::SPI_MODE_0 | SpiModeFlags::SPI_NO_CS);

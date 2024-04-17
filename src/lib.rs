@@ -56,7 +56,7 @@ pub trait Hal<E>:
     + Busy<Error = E>
     + Ready<Error = E>
     + Reset<Error = E>
-    + embedded_hal::delay::DelayUs
+    + embedded_hal::delay::DelayNs
 {
 }
 
@@ -68,7 +68,7 @@ impl<T, E> Hal<E> for T where
         + Busy<Error = E>
         + Ready<Error = E>
         + Reset<Error = E>
-        + embedded_hal::delay::DelayUs
+        + embedded_hal::delay::DelayNs
 {
 }
 
