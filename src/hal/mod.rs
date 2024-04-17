@@ -92,6 +92,7 @@ impl LogConfig {
             self.level,
             simplelog::Config::default(),
             TerminalMode::Mixed,
+            simplelog::ColorChoice::Auto,
         )
         .unwrap();
     }
