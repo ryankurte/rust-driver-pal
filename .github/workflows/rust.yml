@@ -65,12 +65,12 @@ jobs:
         sudo apt update
         sudo apt install -y libusb-1.0-0 libusb-1.0-0-dev
 
-    - name: Install libusb (apt armv7)
+    - name: Install libusb and gcc (apt armv7)
       if: ${{ matrix.os == 'ubuntu-latest' && matrix.target == 'armv7-unknown-linux-gnueabihf' }}
-      run: |
-        sudo dpkg --add-architecture armhf
-        sudo apt update
-        sudo apt install libusb-1.0-0:armhf libusb-1.0-0-dev:armhf
+      uses: ryankurte/action-apt@v0.4.1
+      with:
+        arch: armhf
+        packages: libusb-1.0-0:armhf libusb-1.0-0-dev:armhf gcc-arm-linux-gnueabihf
 
     - name: Install libusb (vcpkg)
       if: ${{ matrix.os == 'windows-latest' }}

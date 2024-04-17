@@ -182,7 +182,7 @@ impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> DelayNs
 where
     Delay: DelayNs,
 {
-    fn delay_ns(&mut self, us: u32) {
-        self.delay.delay_us(us)
+    fn delay_ns(&mut self, ns: u32) {
+        self.delay.delay_ns(ns)
     }
 }

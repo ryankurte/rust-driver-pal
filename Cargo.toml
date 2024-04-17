@@ -28,4 +28,4 @@ simplelog = { version = "0.8.0", optional = true }
 
 embedded-hal = { version = "1.0.0" }
 linux-embedded-hal = { version = "0.4", optional = true }
-driver-cp2130 = { version = "1.0.0-alpha.5", optional = true, rev = "0a00fa0369c2ef34b9e09c8c0af2e9903184ba98", git = "https://github.com/rust-iot/rust-driver-cp2130" }
+driver-cp2130 = { version = "1.0.0", optional = true }
