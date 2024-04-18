@@ -2,6 +2,7 @@ use std::string::String;
 use std::time::{Duration, SystemTime};
 
 use clap::Parser;
+
 use serde::Deserialize;
 
 pub use simplelog::{LevelFilter, TermLogger, TerminalMode};
@@ -149,7 +150,7 @@ pub enum HalBase {
 #[non_exhaustive]
 pub enum HalSpi {
     #[cfg(all(feature = "hal-linux", target_os = "linux"))]
-    Linux(linux_embedded_hal::SpidevDevice),
+    Linux(linux::LinuxSpiDevice),
     #[cfg(feature = "hal-cp2130")]
     Cp2130(driver_cp2130::Spi),
 }
@@ -298,7 +299,6 @@ where
 
 /// HalPins object for conveniently returning bound pins
 pub struct HalPins {
-    pub cs: HalOutputPin,
     pub reset: HalOutputPin,
     pub busy: HalInputPin,
     pub ready: HalInputPin,
