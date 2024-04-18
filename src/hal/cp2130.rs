@@ -36,12 +36,9 @@ impl Cp2130Driver {
         let cp2130 = Cp2130::new(device, descriptor, UsbOptions::default())?;
 
         // Connect SPI
-        let spi = cp2130.spi(0, spi_config.clone().try_into()?)?;
+        let spi = cp2130.spi(0, spi_config.clone().try_into()?, Some(pins.chip_select as u8))?;
 
         // Connect pins
-
-        let chip_select =
-            cp2130.gpio_out(pins.chip_select as u8, GpioMode::PushPull, GpioLevel::High)?;
 
         let reset = cp2130.gpio_out(pins.reset as u8, GpioMode::PushPull, GpioLevel::High)?;
 
@@ -74,7 +71,6 @@ impl Cp2130Driver {
         };
 
         let pins = HalPins {
-            cs: HalOutputPin::Cp2130(chip_select),
             reset: HalOutputPin::Cp2130(reset),
             busy,
             ready,

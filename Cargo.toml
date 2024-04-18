@@ -29,3 +29,4 @@ simplelog = { version = "0.12.2", optional = true }
 embedded-hal = { version = "1.0.0" }
 linux-embedded-hal = { version = "0.4", optional = true }
 driver-cp2130 = { version = "1.0.0", optional = true }
+embedded-hal-bus = "0.1.0"

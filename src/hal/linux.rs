@@ -1,12 +1,17 @@
-extern crate linux_embedded_hal;
-pub use linux_embedded_hal::sysfs_gpio::{Direction, Error as PinError};
+
+
+use linux_embedded_hal::SpidevBus;
 pub use linux_embedded_hal::{
     spidev, spidev::SpiModeFlags, Delay, SpidevDevice, SysfsPin as Pindev,
+    sysfs_gpio::{Direction, Error as PinError},
 };
+use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
 
 use super::*;
 
 pub struct LinuxDriver;
+
+pub type LinuxSpiDevice = ExclusiveDevice<SpidevBus, Pindev, NoDelay>;
 
 impl LinuxDriver {
     /// Load an SPI device using the provided configuration
@@ -26,7 +31,9 @@ impl LinuxDriver {
             path, spi.baud, flags
         );
 
-        let spi = load_spi(path, spi.baud, flags)?;
+        let spi_bus = load_spi(path, spi.baud, flags)?;
+        let spi_cs = load_pin(pins.chip_select, Direction::Out)?;
+        let spi = ExclusiveDevice::new_no_delay(spi_bus, spi_cs);
 
         let pins = Self::load_pins(pins)?;
 
@@ -39,8 +46,6 @@ impl LinuxDriver {
 
     /// Load pins using the provided config
     fn load_pins(pins: &PinConfig) -> Result<HalPins, HalError> {
-        let chip_select = load_pin(pins.chip_select, Direction::Out)?;
-
         let reset = load_pin(pins.reset, Direction::Out)?;
 
         let busy = match pins.busy {
@@ -64,7 +69,6 @@ impl LinuxDriver {
         };
 
         let pins = HalPins {
-            cs: HalOutputPin::Linux(chip_select),
             reset: HalOutputPin::Linux(reset),
             busy,
             ready,
@@ -77,13 +81,13 @@ impl LinuxDriver {
 }
 
 /// Load an SPI device using the provided configuration
-fn load_spi(path: &str, baud: u32, mode: spidev::SpiModeFlags) -> Result<SpidevDevice, HalError> {
+fn load_spi(path: &str, baud: u32, mode: spidev::SpiModeFlags) -> Result<SpidevBus, HalError> {
     debug!(
         "Conecting to spi: {} at {} baud with mode: {:?}",
         path, baud, mode
     );
 
-    let mut spi = SpidevDevice::open(path)?;
+    let mut spi = SpidevBus::open(path)?;
 
     let mut config = spidev::SpidevOptions::new();
     config.mode(SpiModeFlags::SPI_MODE_0 | SpiModeFlags::SPI_NO_CS);

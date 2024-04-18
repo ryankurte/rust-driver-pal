@@ -79,6 +79,19 @@ impl From<linux_embedded_hal::SPIError> for HalError {
     }
 }
 
+#[cfg(feature = "hal-linux")]
+type BusDeviceError = embedded_hal_bus::spi::DeviceError<linux_embedded_hal::SPIError, linux_embedded_hal::SysfsPinError>;
+
+#[cfg(feature = "hal-linux")]
+impl From<BusDeviceError> for HalError {
+    fn from(e: BusDeviceError) -> Self {
+        match e {
+            BusDeviceError::Spi(e) => Self::Spi(e),
+            BusDeviceError::Cs(e) => Self::SysfsPin(e)
+        }
+    }
+}
+
 impl embedded_hal::spi::Error for HalError {
     fn kind(&self) -> embedded_hal::spi::ErrorKind {
         embedded_hal::spi::ErrorKind::Other
