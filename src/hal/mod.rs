@@ -3,9 +3,16 @@ use std::time::{Duration, SystemTime};
 
 use clap::Parser;
 
+#[cfg(any(
+    feature = "hal-cp2130",
+    all(feature = "hal-linux", target_os = "linux")
+))]
+use tracing::debug;
+use tracing::error;
+
 use serde::Deserialize;
 
-pub use simplelog::{LevelFilter, TermLogger, TerminalMode};
+pub use tracing_subscriber::filter::LevelFilter;
 
 pub mod error;
 pub use error::HalError;
@@ -83,19 +90,18 @@ pub struct PinConfig {
 pub struct LogConfig {
     #[clap(long = "log-level", default_value = "info")]
     /// Enable verbose logging
-    level: LevelFilter,
+    log_level: LevelFilter,
 }
 
 impl LogConfig {
     /// Initialise logging with the provided level
+    ///
+    /// This installs a global `tracing` subscriber writing to the terminal,
+    /// and panics if a global subscriber or logger has already been set.
     pub fn init(&self) {
-        TermLogger::init(
-            self.level,
-            simplelog::Config::default(),
-            TerminalMode::Mixed,
-            simplelog::ColorChoice::Auto,
-        )
-        .unwrap();
+        tracing_subscriber::fmt()
+            .with_max_level(self.log_level)
+            .init();
     }
 }
 
@@ -120,7 +126,7 @@ impl HalInst {
                 linux::LinuxDriver::new(s, &config.spi, &config.pins)?
             }
             #[cfg(all(feature = "hal-linux", not(target_os = "linux")))]
-            (Some(s), None) => {
+            (Some(_s), None) => {
                 error!("Linux HAL only supported on linux platforms");
                 return Err(HalError::InvalidConfig);
             }
@@ -168,7 +174,7 @@ impl embedded_hal::spi::SpiDevice<u8> for HalSpi {
         Ok(())
     }
 
-    fn write<'w>(&mut self, data: &[u8]) -> Result<(), Self::Error> {
+    fn write(&mut self, data: &[u8]) -> Result<(), Self::Error> {
         match self {
             #[cfg(all(feature = "hal-linux", target_os = "linux"))]
             HalSpi::Linux(i) => i.write(data)?,
@@ -180,7 +186,7 @@ impl embedded_hal::spi::SpiDevice<u8> for HalSpi {
         Ok(())
     }
 
-    fn transfer<'w>(&mut self, buff: &'w mut [u8], data: &'w [u8]) -> Result<(), Self::Error> {
+    fn transfer(&mut self, buff: &mut [u8], data: &[u8]) -> Result<(), Self::Error> {
         match self {
             #[cfg(all(feature = "hal-linux", target_os = "linux"))]
             HalSpi::Linux(i) => i.transfer(buff, data)?,
@@ -192,7 +198,7 @@ impl embedded_hal::spi::SpiDevice<u8> for HalSpi {
         Ok(())
     }
 
-    fn transfer_in_place<'w>(&mut self, data: &'w mut [u8]) -> Result<(), Self::Error> {
+    fn transfer_in_place(&mut self, data: &mut [u8]) -> Result<(), Self::Error> {
         match self {
             #[cfg(all(feature = "hal-linux", target_os = "linux"))]
             HalSpi::Linux(i) => i.transfer_in_place(data)?,
@@ -314,5 +320,21 @@ impl embedded_hal::delay::DelayNs for HalDelay {
         let n = SystemTime::now();
         let d = Duration::from_nanos(ns as u64);
         while n.elapsed().unwrap() < d {}
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn log_config_parses_level() {
+        let c = LogConfig::try_parse_from(["test"]).unwrap();
+        assert_eq!(c.log_level, LevelFilter::INFO);
+
+        let c = LogConfig::try_parse_from(["test", "--log-level", "debug"]).unwrap();
+        assert_eq!(c.log_level, LevelFilter::DEBUG);
+
+        assert!(LogConfig::try_parse_from(["test", "--log-level", "nope"]).is_err());
     }
 }

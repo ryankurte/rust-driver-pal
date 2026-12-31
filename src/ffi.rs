@@ -2,8 +2,6 @@
 //! This module provides mechanisms to convert an abstract `Wrapper` object to and from c void pointers,
 //! as well as C ffi compatible spi_read and spi_write functions using these context pointers.
 
-use embedded_hal::delay::DelayNs;
-use embedded_hal::digital::OutputPin;
 use embedded_hal::spi::SpiDevice;
 
 use crate::wrapper::Wrapper;
@@ -40,20 +38,21 @@ where
 }
 
 /// Mark Wrapper as a  c u r s e d  type to allow C coercion
-impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay> Cursed
-    for Wrapper<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay>
+impl<Spi, BusyPin, ReadyPin, ResetPin, Delay> Cursed
+    for Wrapper<Spi, BusyPin, ReadyPin, ResetPin, Delay>
 {
 }
 
-impl<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay>
-    Wrapper<Spi, CsPin, BusyPin, ReadyPin, ResetPin, Delay>
+impl<Spi, BusyPin, ReadyPin, ResetPin, Delay> Wrapper<Spi, BusyPin, ReadyPin, ResetPin, Delay>
 where
     Spi: SpiDevice<u8>,
-    CsPin: OutputPin,
-    Delay: DelayNs,
 {
     /// C FFI compatible spi_write function for dependency injection
-    pub extern "C" fn ffi_spi_write(
+    ///
+    /// # Safety
+    /// `ctx` must be a pointer created by [`Conv::to_c_ptr`] on a live `Self`, and `prefix` / `data`
+    /// must be valid for reads of `prefix_len` / `data_len` bytes.
+    pub unsafe extern "C" fn ffi_spi_write(
         ctx: *mut libc::c_void,
         prefix: *mut u8,
         prefix_len: u16,
@@ -68,7 +67,7 @@ where
         let data: &[u8] = unsafe { core::slice::from_raw_parts(data, data_len as usize) };
 
         // Execute command and handle errors
-        match s.prefix_write(&prefix, &data) {
+        match s.prefix_write(prefix, data) {
             Ok(_) => 0,
             Err(_e) => {
                 // TODO: removed this from wrapper
@@ -79,7 +78,11 @@ where
     }
 
     /// C FFI compatible spi_read function for dependency injection
-    pub extern "C" fn ffi_spi_read(
+    ///
+    /// # Safety
+    /// `ctx` must be a pointer created by [`Conv::to_c_ptr`] on a live `Self`, `prefix` must be valid
+    /// for reads of `prefix_len` bytes, and `data` must be valid for writes of `data_len` bytes.
+    pub unsafe extern "C" fn ffi_spi_read(
         ctx: *mut libc::c_void,
         prefix: *mut u8,
         prefix_len: u16,
@@ -91,11 +94,10 @@ where
 
         // Parse buffers
         let prefix: &[u8] = unsafe { core::slice::from_raw_parts(prefix, prefix_len as usize) };
-        let mut data: &mut [u8] =
-            unsafe { core::slice::from_raw_parts_mut(data, data_len as usize) };
+        let data: &mut [u8] = unsafe { core::slice::from_raw_parts_mut(data, data_len as usize) };
 
         // Execute command and handle errors
-        match s.prefix_read(&prefix, &mut data) {
+        match s.prefix_read(prefix, data) {
             Ok(_) => 0,
             Err(_e) => {
                 // TODO: removed this from wrapper

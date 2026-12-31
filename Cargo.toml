@@ -2,31 +2,36 @@
 name = "driver-pal"
 description = "Rust embedded driver helper package"
 repository = "https://github.com/ryankurte/rust-driver-pal"
-version = "0.9.0"
+version = "0.10.0"
 authors = ["Ryan Kurte <ryankurte@gmail.com>"]
-edition = "2018"
+edition = "2021"
+rust-version = "1.85"
 license = "MIT"
 
 [features]
 mock = []
 ffi = [ "libc" ]
-utils = [ "hal" ]
-hal = [ "toml", "clap", "serde", "simplelog" ]
+hal = [ "toml", "clap", "serde", "tracing", "tracing-subscriber" ]
 hal-cp2130 = [ "driver-cp2130" ]
-hal-linux = [ "linux-embedded-hal" ]
+# Note: only takes effect on linux targets, a no-op elsewhere
+hal-linux = [ "linux-embedded-hal", "embedded-hal-bus" ]
 default = [ "mock" , "hal", "hal-cp2130", "hal-linux" ]
 
 [dependencies]
-log = "0.4.6"
-libc = { version = "0.2.54", optional = true }
+libc = { version = "0.2.192", optional = true }
 
-serde = { version = "1.0.91", features = [ "derive" ], optional = true }
-toml = { version = "0.8.12", optional = true }
+serde = { version = "1.0.230", features = [ "derive" ], optional = true }
+toml = { version = "1.2", optional = true }
 
-clap = { version = "4.4.7", optional = true, features = [ "derive", "env" ] }
-simplelog = { version = "0.12.2", optional = true }
+clap = { version = "4.6.10", optional = true, features = [ "derive", "env" ] }
+
+# `log` feature forwards events to `log` based loggers when no tracing subscriber is set
+tracing = { version = "0.1.45", optional = true, default-features = false, features = [ "std", "log" ] }
+tracing-subscriber = { version = "0.3.24", optional = true }
 
 embedded-hal = { version = "1.0.0" }
-linux-embedded-hal = { version = "0.4", optional = true }
-driver-cp2130 = { version = "1.1.0", optional = true }
-embedded-hal-bus = "0.1.0"
+driver-cp2130 = { version = "2.0.0", optional = true, default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+linux-embedded-hal = { version = "0.5", optional = true, default-features = false, features = [ "spi", "gpio_sysfs" ] }
+embedded-hal-bus = { version = "0.3", optional = true, features = [ "std" ] }

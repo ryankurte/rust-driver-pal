@@ -1,17 +1,15 @@
-//! Embedded SPI helper package
-//! This defines a higher level `Transactional` SPI interface, as well as an SPI `Transaction` enumeration
-//! that more closely map to the common uses of SPI peripherals, as well as some other common driver helpers.
+//! Embedded driver helper package
 //!
-//! An `driver_pal::wrapper::Wrapper` type is provided to wrap existing SPI implementations in this
-//! `driver_pal::Transactional` interface, as well as a set of helpers for C compatibility enabled with
-//! the `compat` feature, and a basic mocking adaptor enabled with the `mock` feature.
+//! This provides a set of traits (`PrefixRead`, `PrefixWrite`, `Busy`, `Ready`, `Reset`) and a combined
+//! [`Hal`] trait that map to the common requirements of SPI peripheral drivers, built on
+//! `embedded_hal::spi::SpiDevice`. Chip select is always managed by the `SpiDevice` implementation.
+//!
+//! A [`wrapper::Wrapper`] type is provided to combine an `SpiDevice` with reset / busy / ready pins
+//! and a delay to provide these traits, as well as a set of helpers for C compatibility enabled with
+//! the `ffi` feature, a basic mocking adaptor enabled with the `mock` feature, and a `hal` module
+//! abstracting over linux and CP2130 SPI implementations for writing driver utilities.
 
 #![cfg_attr(not(feature = "hal"), no_std)]
-
-#[macro_use]
-extern crate log;
-
-extern crate embedded_hal;
 
 #[cfg(feature = "mock")]
 extern crate std;
@@ -20,33 +18,12 @@ extern crate std;
 pub mod mock;
 
 #[cfg(feature = "ffi")]
-extern crate libc;
-
-#[cfg(feature = "ffi")]
 pub mod ffi;
-
-#[cfg(feature = "serde")]
-extern crate serde;
-
-#[cfg(feature = "toml")]
-extern crate toml;
-
-#[cfg(feature = "simplelog")]
-extern crate simplelog;
-
-#[cfg(feature = "hal-linux")]
-extern crate linux_embedded_hal;
-
-#[cfg(feature = "hal-cp2130")]
-extern crate driver_cp2130;
 
 #[cfg(feature = "hal")]
 pub mod hal;
 
 pub mod wrapper;
-
-/// ManagedChipSelect marker trait indicates CS is managed by the driver
-pub trait ManagedChipSelect {}
 
 /// HAL trait abstracts commonly required functions for SPI peripherals
 pub trait Hal<E>:
@@ -81,7 +58,7 @@ pub trait PrefixRead {
     fn prefix_read(&mut self, prefix: &[u8], data: &mut [u8]) -> Result<(), Self::Error>;
 }
 
-/// PrefixWrite trait provides higher level, writye then write function
+/// PrefixWrite trait provides a higher level, write then write function
 pub trait PrefixWrite {
     type Error;
 
@@ -92,14 +69,6 @@ pub trait PrefixWrite {
 /// Transaction enum defines possible SPI transactions
 /// Re-exported from embedded-hal
 pub type Transaction<'a> = embedded_hal::spi::Operation<'a, u8>;
-
-/// Chip Select trait for peripherals supporting manual chip select
-pub trait ChipSelect {
-    type Error;
-
-    /// Set the cs pin state if available
-    fn set_cs(&mut self, state: PinState) -> Result<(), Self::Error>;
-}
 
 /// Busy trait for peripherals that support a busy signal
 pub trait Busy {
@@ -123,34 +92,6 @@ pub trait Ready {
 
     /// Returns the busy pin state if bound
     fn get_ready(&mut self) -> Result<PinState, Self::Error>;
-}
-
-/// Error type combining SPI and Pin errors for utility
-#[derive(Debug, Clone, PartialEq)]
-pub enum Error<SpiError, PinError> {
-    Spi(SpiError),
-    Pin(PinError),
-    Aborted,
-}
-
-impl<SpiError, PinError> embedded_hal::spi::Error for Error<SpiError, PinError>
-where
-    SpiError: core::fmt::Debug,
-    PinError: core::fmt::Debug,
-{
-    fn kind(&self) -> embedded_hal::spi::ErrorKind {
-        embedded_hal::spi::ErrorKind::Other
-    }
-}
-
-impl<SpiError, PinError> embedded_hal::digital::Error for Error<SpiError, PinError>
-where
-    SpiError: core::fmt::Debug,
-    PinError: core::fmt::Debug,
-{
-    fn kind(&self) -> embedded_hal::digital::ErrorKind {
-        embedded_hal::digital::ErrorKind::Other
-    }
 }
 
 /// PinState enum used for busy indication
@@ -189,7 +130,7 @@ where
     type Error = <T as embedded_hal::spi::ErrorType>::Error;
 
     /// Read data with the specified prefix
-    fn prefix_read<'a>(&mut self, prefix: &[u8], data: &'a mut [u8]) -> Result<(), Self::Error> {
+    fn prefix_read(&mut self, prefix: &[u8], data: &mut [u8]) -> Result<(), Self::Error> {
         let mut ops = [Operation::Write(prefix), Operation::TransferInPlace(data)];
 
         self.transaction(&mut ops)?;

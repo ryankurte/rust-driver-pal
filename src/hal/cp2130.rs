@@ -12,8 +12,17 @@ impl TryFrom<super::SpiConfig> for driver_cp2130::SpiConfig {
     type Error = HalError;
 
     fn try_from(c: super::SpiConfig) -> Result<driver_cp2130::SpiConfig, Self::Error> {
+        let spi_mode = match c.mode {
+            0 => embedded_hal::spi::MODE_0,
+            1 => embedded_hal::spi::MODE_1,
+            2 => embedded_hal::spi::MODE_2,
+            3 => embedded_hal::spi::MODE_3,
+            _ => return Err(HalError::InvalidSpiMode),
+        };
+
         Ok(driver_cp2130::SpiConfig {
             clock: SpiClock::try_from(c.baud as usize)?,
+            spi_mode,
             ..driver_cp2130::SpiConfig::default()
         })
     }
@@ -24,6 +33,7 @@ pub struct Cp2130Driver;
 
 impl Cp2130Driver {
     /// Load base CP2130 instance
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(
         index: usize,
         spi_config: &SpiConfig,
@@ -36,7 +46,11 @@ impl Cp2130Driver {
         let cp2130 = Cp2130::new(device, descriptor, UsbOptions::default())?;
 
         // Connect SPI
-        let spi = cp2130.spi(0, spi_config.clone().try_into()?, Some(pins.chip_select as u8))?;
+        let spi = cp2130.spi(
+            0,
+            spi_config.clone().try_into()?,
+            Some(pins.chip_select as u8),
+        )?;
 
         // Connect pins
 
@@ -84,5 +98,42 @@ impl Cp2130Driver {
             spi: HalSpi::Cp2130(spi),
             pins,
         })
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn convert(baud: u32, mode: u32) -> Result<driver_cp2130::SpiConfig, HalError> {
+        SpiConfig { baud, mode }.try_into()
+    }
+
+    #[test]
+    fn spi_config_applies_mode() {
+        let modes = [
+            embedded_hal::spi::MODE_0,
+            embedded_hal::spi::MODE_1,
+            embedded_hal::spi::MODE_2,
+            embedded_hal::spi::MODE_3,
+        ];
+
+        for (i, m) in modes.iter().enumerate() {
+            let c = convert(3_000_000, i as u32).expect("valid config");
+            assert_eq!(&c.spi_mode, m);
+            assert_eq!(c.clock, SpiClock::Clock3MHz);
+        }
+    }
+
+    #[test]
+    fn spi_config_rejects_invalid() {
+        assert!(matches!(
+            convert(3_000_000, 4),
+            Err(HalError::InvalidSpiMode)
+        ));
+        assert!(matches!(
+            convert(1_000_000, 0),
+            Err(HalError::Cp2130(driver_cp2130::Error::InvalidBaud))
+        ));
     }
 }

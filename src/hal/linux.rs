@@ -1,11 +1,13 @@
-
-
+use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
 use linux_embedded_hal::SpidevBus;
 pub use linux_embedded_hal::{
-    spidev, spidev::SpiModeFlags, Delay, SpidevDevice, SysfsPin as Pindev,
+    spidev,
+    spidev::SpiModeFlags,
     sysfs_gpio::{Direction, Error as PinError},
+    Delay, SpidevDevice, SysfsPin as Pindev,
 };
-use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
+
+use tracing::debug;
 
 use super::*;
 
@@ -15,6 +17,7 @@ pub type LinuxSpiDevice = ExclusiveDevice<SpidevBus, Pindev, NoDelay>;
 
 impl LinuxDriver {
     /// Load an SPI device using the provided configuration
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(path: &str, spi: &SpiConfig, pins: &PinConfig) -> Result<HalInst, HalError> {
         let mut flags = match spi.mode {
             0 => SpiModeFlags::SPI_MODE_0,
@@ -26,14 +29,9 @@ impl LinuxDriver {
 
         flags |= SpiModeFlags::SPI_NO_CS;
 
-        debug!(
-            "Conecting to spi: {} at {} baud with mode: {:?}",
-            path, spi.baud, flags
-        );
-
         let spi_bus = load_spi(path, spi.baud, flags)?;
         let spi_cs = load_pin(pins.chip_select, Direction::Out)?;
-        let spi = ExclusiveDevice::new_no_delay(spi_bus, spi_cs);
+        let spi = ExclusiveDevice::new_no_delay(spi_bus, spi_cs)?;
 
         let pins = Self::load_pins(pins)?;
 
@@ -83,14 +81,14 @@ impl LinuxDriver {
 /// Load an SPI device using the provided configuration
 fn load_spi(path: &str, baud: u32, mode: spidev::SpiModeFlags) -> Result<SpidevBus, HalError> {
     debug!(
-        "Conecting to spi: {} at {} baud with mode: {:?}",
+        "Connecting to spi: {} at {} baud with mode: {:?}",
         path, baud, mode
     );
 
     let mut spi = SpidevBus::open(path)?;
 
     let mut config = spidev::SpidevOptions::new();
-    config.mode(SpiModeFlags::SPI_MODE_0 | SpiModeFlags::SPI_NO_CS);
+    config.mode(mode);
     config.max_speed_hz(baud);
     spi.configure(&config)?;
 
