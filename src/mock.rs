@@ -51,6 +51,7 @@ pub struct Pin {
 /// Mock Delay implementation
 #[derive(Clone, Debug)]
 pub struct Delay {
+    #[allow(dead_code)]
     id: Id,
     inner: Arc<Mutex<Inner>>,
 }
@@ -116,8 +117,19 @@ impl MockTransaction {
         MockTransaction::Reset(spi.id, value)
     }
 
+    /// Expect a delay in milliseconds
     pub fn delay_ms(v: u32) -> Self {
-        MockTransaction::DelayNs(v * 1000)
+        MockTransaction::DelayNs(v * 1_000_000)
+    }
+
+    /// Expect a delay in microseconds
+    pub fn delay_us(v: u32) -> Self {
+        MockTransaction::DelayNs(v * 1_000)
+    }
+
+    /// Expect a delay in nanoseconds
+    pub fn delay_ns(v: u32) -> Self {
+        MockTransaction::DelayNs(v)
     }
 
     pub fn write<B>(spi: &Spi, outgoing: B) -> Self
@@ -165,8 +177,8 @@ pub enum MockExec {
 impl<'a> From<&SpiOperation<'a, u8>> for MockExec {
     fn from(t: &SpiOperation<'a, u8>) -> Self {
         match t {
-            SpiOperation::Write(ref d) => MockExec::SpiWrite(d.to_vec()),
-            SpiOperation::TransferInPlace(ref d) => {
+            SpiOperation::Write(d) => MockExec::SpiWrite(d.to_vec()),
+            SpiOperation::TransferInPlace(d) => {
                 MockExec::SpiTransfer(d.to_vec(), vec![0u8; d.len()])
             }
             _ => todo!(),
@@ -184,6 +196,12 @@ struct Inner {
 impl Inner {
     fn finalise(&mut self) {
         assert_eq!(self.expected, self.actual);
+    }
+}
+
+impl Default for Mock {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -328,30 +346,16 @@ impl embedded_hal::spi::SpiDevice<u8> for Spi {
         let index = i.index;
 
         // Save actual calls
-        let t: Vec<MockExec> = operations
-            .as_mut()
-            .iter()
-            .map(|ref v| MockExec::from(*v))
-            .collect();
+        let t: Vec<MockExec> = operations.iter().map(MockExec::from).collect();
         i.actual.push(MockTransaction::SpiExec(self.id, t));
-
-        let transactions = operations.as_mut();
 
         // Load expected reads
         if let MockTransaction::SpiExec(_id, e) = &i.expected[index] {
-            for i in 0..transactions.len() {
-                let t = &mut transactions[i];
-                let x = e.get(i);
-
-                match (t, x) {
-                    (
-                        SpiOperation::TransferInPlace(ref mut t_in),
-                        Some(MockExec::SpiTransfer(_x_out, x_in)),
-                    ) => t_in.copy_from_slice(&x_in),
-                    (SpiOperation::Write(ref _t_out), Some(MockExec::SpiWrite(ref _x_out))) => {
-                        //assert_eq!(t_out, x_out);
-                    }
-                    _ => (),
+            for (t, x) in operations.iter_mut().zip(e.iter()) {
+                if let (SpiOperation::TransferInPlace(t_in), MockExec::SpiTransfer(_x_out, x_in)) =
+                    (t, x)
+                {
+                    t_in.copy_from_slice(x_in);
                 }
             }
         }
@@ -362,7 +366,7 @@ impl embedded_hal::spi::SpiDevice<u8> for Spi {
         Ok(())
     }
 
-    fn write<'w>(&mut self, data: &[u8]) -> Result<(), Self::Error> {
+    fn write(&mut self, data: &[u8]) -> Result<(), Self::Error> {
         let mut i = self.inner.lock().unwrap();
 
         // Save actual call
@@ -373,21 +377,19 @@ impl embedded_hal::spi::SpiDevice<u8> for Spi {
 
         Ok(())
     }
-    fn transfer_in_place<'w>(&mut self, data: &'w mut [u8]) -> Result<(), Self::Error> {
+
+    fn transfer_in_place(&mut self, data: &mut [u8]) -> Result<(), Self::Error> {
         let mut i = self.inner.lock().unwrap();
         let index = i.index;
 
         let incoming: Vec<_> = data.into();
 
         // Copy read data from expectation
-        match &i.expected.get(index) {
-            Some(MockTransaction::Transfer(_id, _outgoing, incoming)) => {
-                if incoming.len() == data.len() {
-                    data.copy_from_slice(&incoming);
-                }
+        if let Some(MockTransaction::Transfer(_id, _outgoing, incoming)) = i.expected.get(index) {
+            if incoming.len() == data.len() {
+                data.copy_from_slice(incoming);
             }
-            _ => (),
-        };
+        }
 
         // Save actual call
         i.actual
@@ -488,10 +490,8 @@ impl embedded_hal::delay::DelayNs for Delay {
 
 #[cfg(test)]
 mod test {
-    use std::*;
-    use std::{panic, vec};
+    use std::vec;
 
-    use embedded_hal::delay::*;
     use embedded_hal::digital::*;
     use embedded_hal::spi::*;
 
@@ -633,8 +633,8 @@ mod test {
             MockTransaction::set_low(&p),
         ]);
 
-        assert_eq!(true, p.is_high().unwrap());
-        assert_eq!(false, p.is_low().unwrap());
+        assert!(p.is_high().unwrap());
+        assert!(!p.is_low().unwrap());
 
         p.set_high().unwrap();
         p.set_low().unwrap();

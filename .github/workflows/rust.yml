@@ -2,15 +2,51 @@ name: Rust
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure toolchain and caching
+      uses: actions-rust-lang/setup-rust-toolchain@v2
+      with:
+        components: rustfmt, clippy
+
+    - name: Install libusb
+      run: |
+        sudo apt update
+        sudo apt install -y libusb-1.0-0 libusb-1.0-0-dev
+
+    - name: Check formatting
+      run: cargo fmt --check
+
+    - name: Run clippy
+      run: cargo clippy --all-targets --features ffi -- -D warnings
+
+  no-std:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure toolchain and caching
+      uses: actions-rust-lang/setup-rust-toolchain@v2
+      with:
+        target: thumbv7em-none-eabihf
+
+    - name: Check no_std build
+      run: cargo check --no-default-features --target thumbv7em-none-eabihf
+
   test-build:
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental }}
@@ -22,74 +58,50 @@ jobs:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             experimental: false
-            args: --features utils,hal-cp2130,hal-linux
-          - target: armv7-unknown-linux-gnueabihf 
-            os: ubuntu-latest
-            experimental: true
-            args: --features utils,hal-cp2130,hal-linux
-          - target: x86_64-apple-darwin
+            test: true
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            experimental: false
+            test: true
+          - target: aarch64-apple-darwin
             os: macos-latest
             experimental: false
-            args: --no-default-features --features utils,hal-cp2130
+            test: true
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             experimental: true
-            args: --no-default-features --features utils,hal-cp2130
+            test: true
 
     steps:
-    - uses: actions/checkout@v2
-    - uses: FranzDiebold/github-env-vars-action@v1.2.1
-      
-    - name: Configure toolchain
-      uses: actions-rs/toolchain@v1
+    - uses: actions/checkout@v4
+
+    - name: Configure toolchain and caching
+      uses: actions-rust-lang/setup-rust-toolchain@v2
       with:
-        toolchain: nightly
-        target:  ${{ matrix.target }}
-        override: true
-    
-    - name: Configure caching 
-      uses: actions/cache@v2
-      with:
-        key: ${{ matrix.os }}-${{ matrix.target }}
-        path: |
-          ${{ env.HOME }}/.cargo"
-          target
+        target: ${{ matrix.target }}
+        cache-key: ${{ matrix.target }}
 
     - name: Install libusb (brew)
-      if: ${{ matrix.os == 'macos-latest' }}
+      if: ${{ runner.os == 'macOS' }}
       run: brew install libusb
-    
-    - name: Install libusb (apt native)
-      if: ${{ matrix.os == 'ubuntu-latest' && matrix.target == 'x86_64-unknown-linux-gnu' }}
+
+    - name: Install libusb (apt)
+      if: ${{ runner.os == 'Linux' }}
       run: |
         sudo apt update
         sudo apt install -y libusb-1.0-0 libusb-1.0-0-dev
 
-    - name: Install libusb and gcc (apt armv7)
-      if: ${{ matrix.os == 'ubuntu-latest' && matrix.target == 'armv7-unknown-linux-gnueabihf' }}
-      uses: ryankurte/action-apt@v0.4.1
-      with:
-        arch: armhf
-        packages: libusb-1.0-0:armhf libusb-1.0-0-dev:armhf gcc-arm-linux-gnueabihf
-
     - name: Install libusb (vcpkg)
-      if: ${{ matrix.os == 'windows-latest' }}
+      if: ${{ runner.os == 'Windows' }}
       run: |
         vcpkg integrate install
         vcpkg install libusb:x64-windows-static
         echo "LIBUSB_DIR=C:/vcpkg/installed/x64-windows-static/" | Out-File -FilePath $Env:GITHUB_ENV -Encoding utf-8 -Append
 
-    - name: Cache vcpkg
-      if: ${{ matrix.os == 'windows-latest' }}
-      uses: actions/cache@v2
-      with:
-        key: ${{ matrix.os }}-${{ matrix.target }}
-        path: $VCPKG_DIRECTORY
-
+    # Default features on every target: `hal-linux` is a no-op off linux
     - name: Build release
-      uses: actions-rs/cargo@v1
-      with:
-        use-cross: ${{ matrix.use_cross }}
-        command: build
-        args: --target ${{ matrix.target }} --release ${{ matrix.args }}
+      run: cargo build --target ${{ matrix.target }} --release
 
+    - name: Run tests
+      if: ${{ matrix.test }}
+      run: cargo test --target ${{ matrix.target }} --features ffi
